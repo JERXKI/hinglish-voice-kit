@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>hinglish-voice-kit demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    button { font-size: 1rem; padding: 0.6rem 1.2rem; margin: 0.25rem 0.25rem 0.25rem 0; cursor: pointer; }
+    #transcript { min-height: 3rem; border: 1px solid #ccc; border-radius: 8px; padding: 0.75rem; }
+    #status { color: #555; }
+    textarea { width: 100%; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>🎙️ hinglish-voice-kit demo</h1>
+  <p>Speak Hindi/Hinglish, or type Devanagari text and hear it spoken.
+     Serve this folder over <code>localhost</code> or HTTPS — the microphone
+     will not work from a <code>file://</code> page.</p>
+
+  <h2>Speech → text</h2>
+  <label>
+    Language:
+    <select id="lang">
+      <option value="hi-IN" selected>hi-IN (Hindi)</option>
+      <option value="en-IN">en-IN (Indian English / Hinglish)</option>
+    </select>
+  </label>
+  <div>
+    <button id="start">▶️ Start listening</button>
+    <button id="stop">⏹️ Stop</button>
+  </div>
+  <p id="status">Idle.</p>
+  <div id="transcript" aria-live="polite"></div>
+  <p>Roman: <strong id="roman"></strong></p>
+
+  <h2>Text → speech</h2>
+  <textarea id="speakText" rows="2">नमस्ते! आप कैसे हैं? चाय पिएंगे?</textarea>
+  <div>
+    <button id="speak">🔊 Speak</button>
+    <button id="cancel">🔇 Cancel</button>
+  </div>
+  <p id="voiceInfo"></p>
+
+  <script type="module">
+    import {
+      createRecognizer,
+      speak,
+      cancelSpeech,
+      devanagariToRoman,
+      isSpeechRecognitionSupported,
+    } from '../src/index.js';
+
+    const status = document.querySelector('#status');
+    const transcript = document.querySelector('#transcript');
+    const roman = document.querySelector('#roman');
+    const langSelect = document.querySelector('#lang');
+
+    if (!isSpeechRecognitionSupported()) {
+      status.textContent = '⚠️ Speech recognition is not supported in this browser. Try Chrome/Edge.';
+    }
+
+    const recognizer = createRecognizer({ lang: langSelect.value, autoRestart: true });
+
+    recognizer.on('result', ({ transcript: text, isFinal }) => {
+      transcript.textContent = text;
+      roman.textContent = devanagariToRoman(text);
+      status.textContent = isFinal ? '✅ Final result.' : '👂 Listening…';
+    });
+    recognizer.on('error', (error) => {
+      status.textContent = `⚠️ ${error.message} ${error.hint}`;
+    });
+    recognizer.on('end', () => {
+      if (!recognizer.isListening) status.textContent = 'Idle.';
+    });
+
+    langSelect.addEventListener('change', () => recognizer.setLang(langSelect.value));
+    document.querySelector('#start').addEventListener('click', () => recognizer.start());
+    document.querySelector('#stop').addEventListener('click', () => recognizer.stop());
+
+    document.querySelector('#speak').addEventListener('click', async () => {
+      const text = document.querySelector('#speakText').value;
+      try {
+        const { voiceName } = await speak(text, { lang: 'hi-IN' });
+        document.querySelector('#voiceInfo').textContent =
+          voiceName ? `Voice used: ${voiceName}` : 'No Hindi voice found; browser default used.';
+      } catch (err) {
+        document.querySelector('#voiceInfo').textContent = `⚠️ ${err.message}`;
+      }
+    });
+    document.querySelector('#cancel').addEventListener('click', () => cancelSpeech());
+  </script>
+</body>
+</html>
